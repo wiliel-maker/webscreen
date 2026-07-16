@@ -8,14 +8,19 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.ClientStopping;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.EndTick;
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
+import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.packs.PackType;
 
 public class ExampleModClient implements ClientModInitializer {
    private static int tickCounter;
 
    public void onInitializeClient() {
       CefBootstrap.initAsync();
+      // Keep the ~350 MB first-run engine download on the startup loading screen
+      // instead of letting it race with world loading.
+      ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(new CefReloadListener());
       BlockEntityRendererRegistry.register(WebScreenBlocks.WEB_SCREEN_BE, WebScreenRenderer::new);
       ScreenClientNet.register();
       WebScreenInput.setHandler(ScreenClientNet::sendClick);

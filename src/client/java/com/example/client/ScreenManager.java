@@ -27,6 +27,8 @@ public final class ScreenManager {
    private static final Map<BlockPos, String> LAST_URL = new ConcurrentHashMap<>();
    private static final Set<BlockPos> PENDING = ConcurrentHashMap.newKeySet();
    private static final AtomicInteger COUNTER = new AtomicInteger();
+   // Screens further than this from the player don't get a browser until approached.
+   private static final double CREATE_DISTANCE = 32.0;
    private static final ExecutorService CREATOR = Executors.newSingleThreadExecutor(r -> {
       Thread thread = new Thread(r, "webscreen-browser-creator");
       thread.setDaemon(true);
@@ -58,6 +60,10 @@ public final class ScreenManager {
          return screenmanager$screen;
       } else if (!PENDING.isEmpty()) {
          return null;
+      } else if (!nearPlayer(pos)) {
+         // Spinning up a whole Chromium instance for a screen the player is nowhere near is
+         // what makes entering a world with many screens stutter. It gets created on approach.
+         return null;
       } else {
          BlockPos blockpos = pos.immutable();
          if (!PENDING.add(blockpos)) {
@@ -73,7 +79,11 @@ public final class ScreenManager {
                      try {
                         WebTexture webtexture = new WebTexture("web_" + COUNTER.getAndIncrement());
                         HeadlessOsrBrowser headlessosrbrowser = new HeadlessOsrBrowser(
-                           cefclient, "https://example.com", 1280, 800, (buf, w, h) -> webtexture.pushFrame(buf, w, h)
+                           cefclient,
+                           CefBootstrap.DEFAULT_URL,
+                           CefBootstrap.WIDTH,
+                           CefBootstrap.HEIGHT,
+                           (buf, w, h) -> webtexture.pushFrame(buf, w, h)
                         );
                         headlessosrbrowser.createImmediately();
                         headlessosrbrowser.setWindowVisibility(true);
@@ -183,6 +193,11 @@ public final class ScreenManager {
       }
    }
 
+   private static boolean nearPlayer(BlockPos pos) {
+      Minecraft minecraft = Minecraft.getInstance();
+      return minecraft.player != null && minecraft.player.blockPosition().closerThan(pos, CREATE_DISTANCE);
+   }
+
    private static BlockPos findPos(CefBrowser browser) {
       for (Entry<BlockPos, ScreenManager.Screen> entry : SCREENS.entrySet()) {
          if (entry.getValue().browser == browser) {
@@ -198,11 +213,11 @@ public final class ScreenManager {
    }
 
    private static int px(double u) {
-      return (int)Math.round(clamp01(u) * 1279.0);
+      return (int)Math.round(clamp01(u) * (CefBootstrap.WIDTH - 1));
    }
 
    private static int py(double v) {
-      return (int)Math.round(clamp01(v) * 799.0);
+      return (int)Math.round(clamp01(v) * (CefBootstrap.HEIGHT - 1));
    }
 
    public static void updateAudio() {
